@@ -109,8 +109,13 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
   animation:big .8s .12s cubic-bezier(.2,1.5,.35,1) both}
 @keyframes big{from{opacity:0;transform:scale(.35)}to{opacity:1;transform:none}}
 .rv-irish{margin:14px 0 0;font-family:var(--serif);font-style:italic;font-size:clamp(24px,7vw,34px);color:var(--answer);animation:up .7s .7s ease-out both}
-.rv-compare{margin:clamp(26px,5vh,44px) 0 0;font-family:var(--serif);font-weight:600;font-size:clamp(28px,8vw,40px);text-wrap:balance;animation:up .7s 1.2s ease-out both}
-.rv-tell{margin:10px 0 0;font-size:clamp(18px,5vw,22px);color:var(--soft);text-wrap:balance;animation:up .7s 1.7s ease-out both}
+.rv-sign{margin:clamp(30px,6vh,52px) 0 0;font-family:var(--serif);animation:up .8s 1.5s ease-out both}
+.rv-sign span{display:block;text-wrap:balance}
+.rv-sign .first{font-style:italic;font-size:clamp(20px,5.6vw,26px);color:var(--soft)}
+.rv-sign .line{margin-top:4px;font-size:clamp(23px,6.6vw,31px)}
+.rv-name{margin:4px 0 0;font-family:var(--serif);font-style:italic;font-weight:600;font-size:clamp(52px,15vw,78px);line-height:1.1;
+  color:var(--answer);animation:drop 1s 3.1s ease-out both}
+@keyframes drop{0%{opacity:0;transform:translateY(-80px)}55%{opacity:1;transform:translateY(8px)}75%{transform:translateY(-4px)}100%{opacity:1;transform:none}}
 
 /* Not set up yet, no script, test copies */
 #oops{justify-content:center}
@@ -170,8 +175,8 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
   <section class="screen" id="reveal">
     <h1 class="rv-title" id="rv-title"></h1>
     <p class="rv-irish" id="rv-irish" lang="ga" hidden></p>
-    <p class="rv-compare" id="rv-compare"></p>
-    <p class="rv-tell" id="rv-tell"></p>
+    <p class="rv-sign" id="rv-sign"></p>
+    <p class="rv-name" id="rv-name" hidden></p>
   </section>
 
   <section class="screen" id="oops">
@@ -193,13 +198,20 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
   const CONFIG = {
     // The answer, encoded so it can't be read in the page source.
     // Make one with:  python3 make_answer.py encode boy   (or girl), then paste it here.
-    answer: "SET_ME",
+    answer: "0c064fbfe3ed1bba",
 
     // true adds an Irish line under the reveal.
     irish: false,
 
-    // Greeting when the link has no ?g= on the end: "Baby [SURNAME] is on the way."
-    surname: "[SURNAME]",
+    // Sign off at the very end, one line per entry.
+    signoff: ["Love", "Taylor, Chris, Ben, and"],
+
+    // Shown last, on its own line, after the sign off. Encoded like the answer.
+    // Make one with:  python3 make_answer.py name "The Name"    ("" for none)
+    finalName: "820e9d00f1f3357d7d020a520fcc85ddc552aeb963e473a7887e3c1709eec8b51e834eda1ea34e3f",
+
+    // Greeting when the link has no ?g= on the end: "Baby Gross is on the way."
+    surname: "Gross",
 
     // One greeting per group chat link: ...?g=1, ...?g=2. Add more lines for more chats.
     // These show on screen, so no hyphens or dashes.
@@ -233,6 +245,25 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     return hits.length === 1 ? hits[0] : null;
   }
   const ANSWER = readToken(CONFIG.answer);
+
+  /* ---------- The final name: 8 hex salt + scrambled bytes + 8 hex check. "" means none. ---------- */
+  function readName(t) {
+    t = String(t || "").trim().toLowerCase();
+    if (t === "") return "";
+    if (!/^[0-9a-f]{16}(?:[0-9a-f]{2})+$/.test(t)) return null;
+    const salt = t.slice(0, 8), check = t.slice(-8), hex = t.slice(8, -8);
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) {
+      const k = h32(salt + ":" + (i >> 2));
+      bytes[i] = parseInt(hex.substr(i * 2, 2), 16) ^ parseInt(k.substr((i & 3) * 2, 2), 16);
+    }
+    let end = bytes.indexOf(0);
+    if (end < 0) end = bytes.length;
+    let name;
+    try { name = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)); } catch (e) { return null; }
+    return h32(salt + "|" + name) === check ? name : null;
+  }
+  const NAME = readName(CONFIG.finalName);
 
   /* ---------- Remember the guess on this phone (key changes whenever the token does) ---------- */
   const KEY = "reveal:" + String(CONFIG.answer).trim().toLowerCase();
@@ -365,7 +396,7 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     const T = THEME[ANSWER];
     paint(T);
     burst(c.x, c.y, T.confetti);
-    setTimeout(() => reveal(theGuess, false), RM ? 0 : 280);
+    setTimeout(() => reveal(false), RM ? 0 : 280);
   }
 
   function paint(T) {
@@ -377,7 +408,7 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     if (m) m.setAttribute("content", T.bar);
   }
 
-  function reveal(guess, again) {
+  function reveal(again) {
     const T = THEME[ANSWER];
     paint(T);
     const title = $("rv-title");
@@ -392,10 +423,26 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     title.appendChild(document.createTextNode(" "));
     title.appendChild(word);
     if (CONFIG.irish) { $("rv-irish").textContent = T.irish; $("rv-irish").hidden = false; }
-    $("rv-compare").textContent = guess === ANSWER ? "You called it." : "Not this time.";
-    $("rv-tell").textContent = "Tell the group chat how you did.";
+    const sign = $("rv-sign");
+    sign.textContent = "";
+    CONFIG.signoff.forEach((text, i) => {
+      const s = document.createElement("span");
+      s.className = i === 0 ? "first" : "line";
+      s.textContent = text;
+      sign.appendChild(s);
+    });
     show("reveal");
     if (again) rain(T.confetti, 2.2, 60);
+    if (NAME) {
+      const el = $("rv-name");
+      el.textContent = NAME;
+      el.hidden = false;
+      // a small sprinkle as the name lands (the drop starts at 3.1s and lands about half a second later)
+      if (!RM) setTimeout(() => {
+        const r = el.getBoundingClientRect();
+        sprinkle(r.left + r.width / 2, r.top + r.height / 2, T.confetti);
+      }, 3650);
+    }
   }
 
   function setStatus(text, animate) {
@@ -603,6 +650,14 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     rain(colors, 2.6, 45);
   }
 
+  function sprinkle(x, y, colors) {
+    for (let i = 0; i < 60; i++) {
+      const a = rnd(Math.PI * 1.05, Math.PI * 1.95), v = rnd(250, 750) * S;
+      confetto(x + rnd(-40, 40) * S, y, Math.cos(a) * v, Math.sin(a) * v, colors);
+    }
+    kick();
+  }
+
   function cannon(x, y, colors, dir) {
     // dir 1 fires up and right from the bottom left corner, dir -1 up and left from the bottom right
     for (let i = 0; i < 70; i++) {
@@ -627,13 +682,15 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     $("reset").addEventListener("click", () => { forget(); location.reload(); });
   }
 
-  if (!ANSWER) {
-    console.error('Reveal page: CONFIG.answer is not a valid token. Run "python3 make_answer.py encode boy" (or girl) and paste the result.');
+  if (!ANSWER || NAME === null) {
+    console.error(!ANSWER
+      ? 'Reveal page: CONFIG.answer is not a valid token. Run "python3 make_answer.py encode boy" (or girl) and paste the result.'
+      : 'Reveal page: CONFIG.finalName is not a valid token. Run "python3 make_answer.py name" again and paste the result, or set it to "".');
     show("oops");
     return;
   }
   const saved = load();
-  if (saved && saved.done) reveal(saved.guess, true);
+  if (saved && saved.done) reveal(true);
   else if (saved) startBalloons(saved.guess);
   else startGuess();
 })();

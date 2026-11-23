@@ -2,14 +2,15 @@
 """Helper for the reveal page in docs/index.html.
 
   python3 make_answer.py encode boy      print a new answer token (or: encode girl)
+  python3 make_answer.py name "Name"     print a token for the name shown last
   python3 make_answer.py test            build test copies of both endings in test/
   python3 make_answer.py check           check docs/index.html is ready to publish
-  python3 make_answer.py check --show    the same, and also print which answer is set
+  python3 make_answer.py check --show    the same, and also print the answer and name
 
 Paste the token from "encode" into the answer line near the top of the
-script in docs/index.html. Every run gives a different token, so a token
-never looks the same twice, and a phone that played a test copy starts
-fresh on the real page.
+script in docs/index.html, and the one from "name" into finalName. Every
+run gives a different token, so a token never looks the same twice, and a
+phone that played a test copy starts fresh on the real page.
 """
 import re
 import secrets
@@ -24,6 +25,7 @@ TESTDIR = HERE / "test"
 ANSWERS = ("boy", "girl")
 
 ANSWER_LINE = re.compile(r'^(\s*answer:\s*")([^"]*)(")', re.M)
+NAME_LINE = re.compile(r'^(\s*finalName:\s*")([^"]*)(")', re.M)
 IRISH_LINE = re.compile(r"^(\s*irish:\s*)(true|false)", re.M)
 TEST_LINE = re.compile(r"^(\s*test:\s*)(true|false)", re.M)
 CONFIG_BLOCK = re.compile(r"const CONFIG = \{(.*?)\n\s*\};", re.S)
@@ -31,11 +33,12 @@ DASHES = re.compile("[-‐-―−]")
 
 
 def h32(s):
-    """Must match h32() in index.html."""
+    """Must match h32() in index.html, which works on UTF-16 code units."""
     m = 0xFFFFFFFF
     h = 0x811C9DC5
-    for ch in s:
-        h ^= ord(ch)
+    units = s.encode("utf-16-le")
+    for i in range(0, len(units), 2):
+        h ^= units[i] | (units[i + 1] << 8)
         h = (h * 0x01000193) & m
     h ^= h >> 16
     h = (h * 0x85EBCA6B) & m
@@ -62,6 +65,42 @@ def encode(answer):
             return token
 
 
+def name_key(salt, i):
+    k = h32(salt + ":" + str(i >> 2))
+    return int(k[(i & 3) * 2:(i & 3) * 2 + 2], 16)
+
+
+def encode_name(name):
+    """Must match readName() in index.html: salt + scrambled UTF-8 bytes (padded) + check."""
+    name = name.strip()
+    raw = name.encode("utf-8")
+    if not raw or b"\0" in raw:
+        sys.exit("Give a name, e.g.  python3 make_answer.py name \"The Name\"")
+    size = max(32, -(-len(raw) // 16) * 16)  # pad so the token doesn't give away the length
+    raw = raw.ljust(size, b"\0")
+    salt = secrets.token_hex(4)
+    body = "".join("%02x" % (b ^ name_key(salt, i)) for i, b in enumerate(raw))
+    token = salt + body + h32(salt + "|" + name)
+    assert decode_name(token) == name
+    return token
+
+
+def decode_name(token):
+    """Empty string for no name, None for a broken token."""
+    token = token.strip().lower()
+    if token == "":
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{16}(?:[0-9a-f]{2})+", token):
+        return None
+    salt, check, body = token[:8], token[-8:], bytes.fromhex(token[8:-8])
+    raw = bytes(b ^ name_key(salt, i) for i, b in enumerate(body)).split(b"\0", 1)[0]
+    try:
+        name = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return name if h32(salt + "|" + name) == check else None
+
+
 def set_line(html, pattern, value):
     out, n = pattern.subn(lambda m: m.group(1) + value + (m.group(3) if m.re.groups >= 3 else ""), html, count=1)
     if n != 1:
@@ -77,6 +116,12 @@ def cmd_encode(answer):
     print("Token for %s: %s" % (answer, token))
     print("Put it on the answer line near the top of the script in docs/index.html:")
     print('    answer: "%s",' % token)
+
+
+def cmd_name(name):
+    token = encode_name(name)
+    print("Put it on the finalName line near the top of the script in docs/index.html:")
+    print('    finalName: "%s",' % token)
 
 
 TEST_INDEX = """<!doctype html>
@@ -130,6 +175,12 @@ def cmd_check(show):
     answer = decode(m.group(2)) if m else None
     if not answer:
         problems.append('answer is not a valid token yet. Run: python3 make_answer.py encode boy   (or girl)')
+    n = NAME_LINE.search(html)
+    name = decode_name(n.group(2)) if n else ""
+    if name is None:
+        problems.append('finalName is not a valid token. Run: python3 make_answer.py name "The Name"   (or set it to "")')
+    elif DASHES.search(name):
+        problems.append("The final name has a hyphen or dash.")
     t = TEST_LINE.search(html)
     if t and t.group(2) == "true":
         problems.append("test is true. Set it back to false.")
@@ -156,12 +207,17 @@ def cmd_check(show):
         print("Ready to publish. The answer token is valid.")
     if show and answer:
         print("Answer set: %s" % answer)
+    if show and name:
+        print("Final name: %s" % name)
     return 1 if problems else 0
 
 
 def main(argv):
     if len(argv) >= 2 and argv[0] == "encode":
         cmd_encode(argv[1])
+        return 0
+    if len(argv) >= 2 and argv[0] == "name":
+        cmd_name(" ".join(argv[1:]))
         return 0
     if argv[:1] == ["test"]:
         cmd_test()
