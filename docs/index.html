@@ -109,12 +109,16 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
   animation:big .8s .12s cubic-bezier(.2,1.5,.35,1) both}
 @keyframes big{from{opacity:0;transform:scale(.35)}to{opacity:1;transform:none}}
 .rv-irish{margin:14px 0 0;font-family:var(--serif);font-style:italic;font-size:clamp(24px,7vw,34px);color:var(--answer);animation:up .7s .7s ease-out both}
-.rv-sign{margin:clamp(30px,6vh,52px) 0 0;font-family:var(--serif);animation:up .8s 1.5s ease-out both}
+.rv-hush{margin:clamp(22px,4vh,36px) auto 0;max-width:19em;padding:12px 18px;border-radius:18px;background:rgba(255,255,255,.75);
+  box-shadow:0 10px 24px -14px rgba(60,40,30,.4);font-size:clamp(17px,4.8vw,20px);line-height:1.35;text-wrap:balance;
+  animation:note .7s 1.3s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes note{from{opacity:0;transform:rotate(-2deg) scale(.7)}to{opacity:1;transform:rotate(-2deg)}}
+.rv-sign{margin:clamp(24px,4.5vh,42px) 0 0;font-family:var(--serif);animation:up .8s 2.4s ease-out both}
 .rv-sign span{display:block;text-wrap:balance}
 .rv-sign .first{font-style:italic;font-size:clamp(20px,5.6vw,26px);color:var(--soft)}
 .rv-sign .line{margin-top:4px;font-size:clamp(23px,6.6vw,31px)}
 .rv-name{margin:4px 0 0;font-family:var(--serif);font-style:italic;font-weight:600;font-size:clamp(52px,15vw,78px);line-height:1.1;
-  color:var(--answer);animation:drop 1s 3.1s ease-out both}
+  color:var(--answer);animation:drop 1s 3.9s ease-out both}
 @keyframes drop{0%{opacity:0;transform:translateY(-80px)}55%{opacity:1;transform:translateY(8px)}75%{transform:translateY(-4px)}100%{opacity:1;transform:none}}
 
 /* Not set up yet, no script, test copies */
@@ -175,6 +179,7 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
   <section class="screen" id="reveal">
     <h1 class="rv-title" id="rv-title"></h1>
     <p class="rv-irish" id="rv-irish" lang="ga" hidden></p>
+    <p class="rv-hush" id="rv-hush" hidden></p>
     <p class="rv-sign" id="rv-sign"></p>
     <p class="rv-name" id="rv-name" hidden></p>
   </section>
@@ -203,6 +208,9 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     // true adds an Irish line under the reveal.
     irish: false,
 
+    // A note under the reveal, before the sign off ("" for none).
+    hush: "Shh! Act natural in the group chat. Let everyone pop their own.",
+
     // Sign off at the very end, one line per entry.
     signoff: ["Love", "Taylor, Chris, Ben, and"],
 
@@ -213,11 +221,10 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     // Greeting when the link has no ?g= on the end: "Baby Gross is on the way."
     surname: "Gross",
 
-    // One greeting per group chat link: ...?g=1, ...?g=2. Add more lines for more chats.
+    // Optional: a different greeting per group chat link (...?g=1, ...?g=2).
+    // Empty means every link shows the greeting above. Example line:  "1": "Hello cousins!",
     // These show on screen, so no hyphens or dashes.
     greetings: {
-      "1": "[GREETING 1]",
-      "2": "[GREETING 2]"
     },
 
     // Test copies only (make_answer.py test turns this on). Leave false.
@@ -423,6 +430,7 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
     title.appendChild(document.createTextNode(" "));
     title.appendChild(word);
     if (CONFIG.irish) { $("rv-irish").textContent = T.irish; $("rv-irish").hidden = false; }
+    if (CONFIG.hush) { $("rv-hush").textContent = CONFIG.hush; $("rv-hush").hidden = false; }
     const sign = $("rv-sign");
     sign.textContent = "";
     CONFIG.signoff.forEach((text, i) => {
@@ -437,11 +445,11 @@ body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);backgroun
       const el = $("rv-name");
       el.textContent = NAME;
       el.hidden = false;
-      // a small sprinkle as the name lands (the drop starts at 3.1s and lands about half a second later)
+      // a small sprinkle as the name lands (the drop starts at 3.9s and lands about half a second later)
       if (!RM) setTimeout(() => {
         const r = el.getBoundingClientRect();
         sprinkle(r.left + r.width / 2, r.top + r.height / 2, T.confetti);
-      }, 3650);
+      }, 4450);
     }
   }
 

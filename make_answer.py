@@ -154,9 +154,7 @@ def cmd_test():
             name = answer + ("-irish" if irish else "") + ".html"
             (TESTDIR / name).write_text(out, encoding="utf-8")
         links = [
-            (answer + ".html", "No ?g= (default greeting)"),
-            (answer + ".html?g=1", "?g=1"),
-            (answer + ".html?g=2", "?g=2"),
+            (answer + ".html", "As it will look"),
             (answer + "-irish.html", "With the Irish line"),
         ]
         groups.append("<h2>%s ending</h2>\n" % answer.capitalize() +
